@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Simple Restart",
+    "description": "Restart the dsh web host from a General settings row or a sidebar panel, with a loopback-only restart API."
+  }
+}

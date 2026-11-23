@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "简单重启",
+    "description": "在设置页或侧栏一键重启 dsh web 宿主；重启接口只接受同源 loopback 请求。"
+  }
+}

@@ -4,6 +4,43 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] — 2026-11-23
+
+### Added
+
+- A sidebar panel entry (id `dsh-simple-restart`) that opens a full restart
+  panel with the host pid, port and supervisor, plus the same two-step restart.
+- `placement` (`both` | `sidebar` | `settings`) and `sidebarOrder` config keys,
+  read by the client from a new read-only `GET /dsh-simple-restart/api/info`
+  route.
+- Typed `Config` export (schemastery) so the host loader validates the row's
+  config on activation.
+- Plugin-manager metadata: `locale/en.json` + `locale/zh.json` (`meta.title`,
+  `meta.description`), `icon.svg`, and `docs/DETAIL.md`, exported through
+  `./locale/*.json` and `./icon`.
+- `immediately: true` on the client manifest row.
+- A Configuration section on the plugin's detail page (`plugins.bundle.config`,
+  keyed by the bundle name) and on the row's Configure page
+  (`plugins.row.config`, keyed `dsh-simple-restart#simple-restart`). Both render
+  the same form, which reads and writes the effective placement through
+  `GET`/`POST /dsh-simple-restart/api/config`.
+- Placement values picked in the Plugin Manager are persisted to
+  `~/.dsh/simple-restart/settings.json` and override the row's YAML config.
+
+### Changed
+
+- Targets DSH 0.2.x only: `engines.dsh` is now `>=0.2.0-rc.1 <0.3.0`, the
+  client manifest lists the locale package, and the host half depends on
+  `@deepseek-ai/schemastery` for its `Config` schema. The 0.1.5 compatibility
+  line is gone.
+- Client text is localized through `ctx.locale` (English and Chinese) instead of
+  hard-coded strings.
+- The client half now injects `slots`, `locale` and `timer`.
+
+### Removed
+
+- Support for DSH 0.1.5 and earlier.
+
 ## [0.1.2] — 2026-11-10
 
 ### Added

@@ -19,8 +19,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const read = (relative) => readFileSync(join(root, relative), 'utf8')
 
-/** The one seat this package fills. */
-const EXPECTED_SEATS = ['settings.general.item#dsh-simple-restart']
+/** The seats this package fills with the default placement. */
+const EXPECTED_SEATS = [
+	'settings.general.item#dsh-simple-restart',
+	'sidebar.panellist#dsh-simple-restart',
+	'main#dsh-simple-restart',
+	'plugins.row.config#dsh-simple-restart#simple-restart',
+	'plugins.bundle.config#dsh-simple-restart',
+]
 
 const failures = []
 /**
@@ -28,9 +34,9 @@ const failures = []
  * @param {string} name - what is being asserted, in one line.
  * @param {Function} body - the check; throw to fail.
  */
-function check(name, body) {
+async function check(name, body) {
 	try {
-		body()
+		await body()
 		console.log('  ok    ' + name)
 	} catch (error) {
 		failures.push(name)
@@ -46,7 +52,7 @@ function check(name, body) {
  * is in its temporal dead zone when apply runs, and that throws during profile
  * boot, taking every later plugin row down with it.
  * ------------------------------------------------------------------ */
-check('client factory declares every binding before apply()', () => {
+await check('client factory declares every binding before apply()', () => {
 	const lines = read('lib/client.js').split('\n')
 	const applyLine = lines.findIndex((line) => /^\t\tfunction apply\(ctx\)/.test(line))
 	assert.ok(applyLine > 0, 'no factory-scope `function apply(ctx)` found in lib/client.js')
@@ -109,7 +115,7 @@ function loadClientEntry() {
 	return entry
 }
 
-check('client bundle applies and fills its settings row', () => {
+await check('client bundle applies and fills its seats', async () => {
 	const entry = loadClientEntry()
 	assert.equal(entry.id, 'dsh-simple-restart', 'unexpected module id: ' + String(entry.id))
 	const plugin = entry.factory((name) => {
@@ -117,10 +123,11 @@ check('client bundle applies and fills its settings row', () => {
 		return reactStub()
 	})
 	assert.equal(plugin.name, 'dsh-simple-restart', 'unexpected plugin name: ' + String(plugin.name))
-	assert.deepEqual(plugin.inject, ['slots'], 'the client half must inject the slot registry')
+	assert.deepEqual(plugin.inject, ['slots', 'locale', 'timer'], 'the client half must inject the slot, locale and timer services')
 
 	const seats = []
 	const sheets = []
+	const locales = []
 	const disposers = []
 	const slots = {
 		inject(name, factory) {
@@ -133,9 +140,19 @@ check('client bundle applies and fills its settings row', () => {
 			return () => {}
 		},
 	}
+	const locale = {
+		register(namespace, dictionaries) {
+			locales.push({ namespace, dictionaries })
+			return () => {}
+		},
+		bind() {
+			return (key) => key
+		},
+	}
 	const ctx = {
 		get(name) {
 			if (name === 'slots') return slots
+			if (name === 'locale') return locale
 			if (name === 'timer') return undefined
 			return undefined
 		},
@@ -148,8 +165,12 @@ check('client bundle applies and fills its settings row', () => {
 		},
 	}
 	plugin.apply(ctx)
+	// The placement read is async; the fallback is the default "both".
+	await new Promise((resolve) => setTimeout(resolve, 0))
 
-	assert.deepEqual(seats, EXPECTED_SEATS, 'registered settings seats changed')
+	assert.deepEqual(seats, EXPECTED_SEATS, 'registered seats changed')
+	assert.equal(locales.length, 1, 'the client half must register its locale dictionaries')
+	assert.equal(locales[0].namespace, 'dsh-simple-restart', 'the locale namespace changed')
 	assert.equal(sheets.length, 0, 'this client half injects no stylesheet')
 	for (const dispose of disposers) {
 		if (typeof dispose === 'function') dispose()
@@ -165,18 +186,48 @@ check('client bundle applies and fills its settings row', () => {
  * which a status-only check never sees. Park the escaped dashes before
  * splitting so `dsh--plugin` counts as one part.
  * ------------------------------------------------------------------ */
-check('the manifest declares the host requirement where the market reads it', () => {
+await check('the configuration seat targets this bundle row', () => {
+	const patch = read('cordis.patch.yml')
+	const match = /-\s*id:\s*([A-Za-z0-9._-]+)/.exec(patch)
+	assert.ok(match, 'cordis.patch.yml declares no row id')
 	const manifest = JSON.parse(read('package.json'))
+	const source = read('lib/client.js')
+	const key = manifest.name + '#' + match[1]
+	assert.ok(source.includes('"' + key + '"'), 'the config slot key must be `<package name>#<row id>` (expected ' + key + ')')
+})
+
+await check('the manifest declares the host requirement where the market reads it', () => {
+	const manifest = JSON.parse(read('package.json'))
+	const floor = '>=0.2.0-rc.1 <0.3.0'
 	// The plugin market derives its compatibility line from the published
 	// manifest — engines.dsh first, then any @deepseek-ai/dsh* peer. Dropping
 	// either silently reverts the market to "undeclared".
-	assert.equal(manifest.engines?.dsh, '>=0.1.5-rc.1', 'engines.dsh must state the host floor')
-	for (const name of ['@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-host-webserver']) {
-		assert.equal(manifest.peerDependencies?.[name], '>=0.1.5-rc.1', name + ' must state the same floor')
+	assert.equal(manifest.engines?.dsh, floor, 'engines.dsh must state the host floor')
+	for (const name of ['@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-host-webserver']) {
+		assert.equal(manifest.peerDependencies?.[name], floor, name + ' must state the same floor')
 	}
+	assert.equal(manifest.dependencies?.['@deepseek-ai/schemastery'], '~3.19.0', 'the Config schema needs schemastery at runtime')
+	assert.equal(manifest.dsh?.compatibility?.dsh, floor, 'dsh.compatibility.dsh must agree')
 })
 
-check('README badges are well-formed', () => {
+await check('the manifest exports the metadata files the plugin manager reads', () => {
+	const manifest = JSON.parse(read('package.json'))
+	assert.equal(manifest.exports?.['./locale/*.json'], './locale/*.json', 'locale JSON is not exported')
+	assert.equal(manifest.exports?.['./icon'], './icon.svg', 'the icon is not exported')
+	for (const entry of ['locale/*.json', 'docs', 'icon.svg']) {
+		assert.ok(manifest.files?.includes(entry), 'files[] is missing ' + entry)
+	}
+	assert.equal(manifest.dsh?.client?.immediately, true, 'the client bundle should be prefetched')
+	for (const locale of ['locale/en.json', 'locale/zh.json']) {
+		const parsed = JSON.parse(read(locale))
+		assert.equal(typeof parsed.meta?.title, 'string', locale + ' has no meta.title')
+		assert.equal(typeof parsed.meta?.description, 'string', locale + ' has no meta.description')
+	}
+	assert.ok(read('docs/DETAIL.md').length > 0, 'docs/DETAIL.md is empty')
+	assert.ok(read('icon.svg').includes('<svg'), 'icon.svg is not an SVG')
+})
+
+await check('README badges are well-formed', () => {
 	for (const file of ['README.md', 'README.zh.md']) {
 		const urls = read(file).match(/https:\/\/img\.shields\.io\/badge\/[^)\s"']+/g) ?? []
 		assert.ok(urls.length > 0, file + ' has no shields.io badge — did the badge markup change?')
@@ -201,12 +252,22 @@ check('README badges are well-formed', () => {
 const host = await import(pathToFileURL(join(root, 'lib/index.js')).href)
 const routes = []
 
-check('host half exposes inject/apply', () => {
+await check('host half exposes inject/apply/Config', () => {
 	assert.deepEqual(host.inject, ['webServer'], 'the host half must inject the web server')
 	assert.equal(typeof host.apply, 'function', 'no host apply() exported')
+	assert.equal(typeof host.Config, 'function', 'no Config schema exported')
 })
 
-check('host half registers exactly one route', () => {
+await check('the Config export carries the placement defaults', () => {
+	const defaults = host.Config({})
+	assert.equal(defaults.placement, 'both', 'the default placement must be both')
+	assert.equal('sidebarOrder' in defaults, false, 'sidebarOrder must not be a config key')
+	assert.equal(defaults.selfExitDelayMs, 1500, 'the default self-exit delay must be 1500')
+	assert.equal(defaults.allowRestart, undefined, 'allowRestart must stay unset by default')
+	assert.equal(host.Config({ placement: 'sidebar' }).placement, 'sidebar', 'placement must validate')
+})
+
+await check('host half registers the info, config, and restart routes', () => {
 	const labels = []
 	host.apply({
 		webServer: {
@@ -222,22 +283,51 @@ check('host half registers exactly one route', () => {
 			return () => {}
 		},
 	})
-	assert.equal(routes.length, 1, 'expected exactly one route registration')
-	assert.equal(routes[0].kind, 'exact', 'the restart endpoint is an exact route')
-	assert.equal(typeof routes[0].handler, 'function', 'the route has no handler')
+	assert.equal(routes.length, 3, 'expected the info, config, and restart routes')
+	const info = routes.find((route) => route.path === '/dsh-simple-restart/api/info')
+	const config = routes.find((route) => route.path === '/dsh-simple-restart/api/config')
+	const restart = routes.find((route) => route.path === '/dsh-simple-restart/api/restart')
+	assert.ok(info, 'the info route is not registered')
+	assert.ok(config, 'the config route is not registered')
+	assert.ok(restart, 'the restart route is not registered')
+	assert.equal(info.kind, 'exact', 'the info endpoint is an exact route')
+	assert.equal(restart.kind, 'exact', 'the restart endpoint is an exact route')
+	assert.equal(typeof info.handler, 'function', 'the info route has no handler')
+	assert.equal(typeof config.handler, 'function', 'the config route has no handler')
+	assert.equal(typeof restart.handler, 'function', 'the restart route has no handler')
+	assert.ok(
+		labels.some((label) => label.includes('/dsh-simple-restart/api/info')),
+		'the info route effect carries no diagnostic label: ' + JSON.stringify(labels),
+	)
+	assert.ok(
+		labels.some((label) => label.includes('/dsh-simple-restart/api/config')),
+		'the config route effect carries no diagnostic label: ' + JSON.stringify(labels),
+	)
 	assert.ok(
 		labels.some((label) => label.includes('/dsh-simple-restart/api/restart')),
-		'the route effect carries no diagnostic label: ' + JSON.stringify(labels),
+		'the restart route effect carries no diagnostic label: ' + JSON.stringify(labels),
 	)
 })
 
-check('client and host agree on the route path', () => {
+await check('client and host agree on every route path', () => {
 	const clientPath = /const ROUTE = "([^"]+)"/.exec(read('lib/client.js'))
 	const hostPath = /const ROUTE = '([^']+)'/.exec(read('lib/index.js'))
-	assert.ok(clientPath, 'the client half no longer names its route')
-	assert.ok(hostPath, 'the host half no longer names its route')
-	assert.equal(clientPath[1], hostPath[1], 'the two halves post to different paths')
-	assert.equal(routes[0].path, hostPath[1], 'the registered route does not match the declared path')
+	const clientInfo = /const INFO_ROUTE = "([^"]+)"/.exec(read('lib/client.js'))
+	const hostInfo = /const INFO_ROUTE = '([^']+)'/.exec(read('lib/index.js'))
+	const clientConfig = /const CONFIG_ROUTE = "([^"]+)"/.exec(read('lib/client.js'))
+	const hostConfig = /const CONFIG_ROUTE = '([^']+)'/.exec(read('lib/index.js'))
+	assert.ok(clientPath, 'the client half no longer names its restart route')
+	assert.ok(hostPath, 'the host half no longer names its restart route')
+	assert.ok(clientInfo, 'the client half no longer names its info route')
+	assert.ok(hostInfo, 'the host half no longer names its info route')
+	assert.equal(clientPath[1], hostPath[1], 'the two halves post to different restart paths')
+	assert.ok(clientConfig, 'the client half no longer names its config route')
+	assert.ok(hostConfig, 'the host half no longer names its config route')
+	assert.equal(clientInfo[1], hostInfo[1], 'the two halves read different info paths')
+	assert.equal(clientConfig[1], hostConfig[1], 'the two halves use different config paths')
+	assert.ok(routes.some((route) => route.path === hostPath[1]), 'the declared restart path is not registered')
+	assert.ok(routes.some((route) => route.path === hostInfo[1]), 'the declared info path is not registered')
+	assert.ok(routes.some((route) => route.path === hostConfig[1]), 'the declared config path is not registered')
 })
 
 /* ------------------------------------------------------------------ *
@@ -247,7 +337,7 @@ check('client and host agree on the route path', () => {
  * supervised host — and which of the two restarts it uses. They are pure, so
  * they are checked here without a harness, a unit, or a restart.
  * ------------------------------------------------------------------ */
-check('the owning unit is read off a cgroup path', () => {
+await check('the owning unit is read off a cgroup path', () => {
 	const cgroup = (path) => '0::' + path + '\n'
 	assert.deepEqual(
 		host.owningUnitFrom(cgroup('/user.slice/user-1000.slice/user@1000.service/app.slice/dsh-web.service')),
@@ -266,7 +356,7 @@ check('the owning unit is read off a cgroup path', () => {
 	assert.equal(host.owningUnitFrom(''), null)
 })
 
-check('Restart=always under a supervisor becomes a self-exit', () => {
+await check('Restart=always under a supervisor becomes a self-exit', () => {
 	const plan = host.planRestart({
 		supervisor: 'systemd',
 		owner: { unit: 'dsh-web.service', userUnit: true },
@@ -278,7 +368,7 @@ check('Restart=always under a supervisor becomes a self-exit', () => {
 	assert.equal(plan.unit, 'dsh-web.service', 'the report must name the unit that takes over')
 })
 
-check('a self-exit needs this process to be the unit main process', () => {
+await check('a self-exit needs this process to be the unit main process', () => {
 	for (const isMainProcess of [false, null, undefined]) {
 		const plan = host.planRestart({
 			supervisor: 'systemd',
@@ -293,7 +383,7 @@ check('a self-exit needs this process to be the unit main process', () => {
 	}
 })
 
-check('RestartPreventExitStatus=SIGTERM overrides Restart=always', () => {
+await check('RestartPreventExitStatus=SIGTERM overrides Restart=always', () => {
 	for (const preventExitStatus of ['SIGTERM', 'TERM', '15', '143', 'SIGINT SIGTERM']) {
 		const plan = host.planRestart({
 			supervisor: 'systemd',
@@ -323,7 +413,7 @@ check('RestartPreventExitStatus=SIGTERM overrides Restart=always', () => {
 	assert.equal(host.preventsSignalRestart(undefined), false)
 })
 
-check('a supervisor that does not restart a clean exit is still refused', () => {
+await check('a supervisor that does not restart a clean exit is still refused', () => {
 	for (const restartPolicy of ['on-failure', 'on-abnormal', 'on-success', 'no', null]) {
 		const plan = host.planRestart({
 			supervisor: 'systemd',
@@ -335,13 +425,13 @@ check('a supervisor that does not restart a clean exit is still refused', () => 
 	}
 })
 
-check('a supervisor with no owning unit is refused, not guessed at', () => {
+await check('a supervisor with no owning unit is refused, not guessed at', () => {
 	const plan = host.planRestart({ supervisor: 'systemd', owner: null, restartPolicy: null })
 	assert.equal(plan.mode, 'refused')
 	assert.match(plan.reason, /owning unit/)
 })
 
-check('no supervisor, or an explicit allowRestart, keeps the helper', () => {
+await check('no supervisor, or an explicit allowRestart, keeps the helper', () => {
 	assert.equal(host.planRestart({ supervisor: null, owner: null, restartPolicy: null }).mode, 'helper')
 	assert.equal(
 		host.planRestart({
@@ -354,7 +444,7 @@ check('no supervisor, or an explicit allowRestart, keeps the helper', () => {
 	)
 })
 
-check('allowRestart: false still refuses everywhere', () => {
+await check('allowRestart: false still refuses everywhere', () => {
 	assert.equal(host.planRestart({ supervisor: null, owner: null, restartPolicy: null, allowRestart: false }).mode, 'refused')
 	assert.equal(
 		host.planRestart({

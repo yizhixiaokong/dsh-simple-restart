@@ -7,9 +7,10 @@
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![dsh-plugin](https://img.shields.io/badge/dsh--plugin-installable-2ea44f)](https://github.com/topics/dsh-plugin)
 
-一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件：在
-**设置 → 通用**里增加一行——一个用与启动时相同的调用方式重启当前 `dsh web`
-进程的按钮。
+一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件：把重启
+入口放在你会去找的地方——**设置 → 通用**里的一行，以及默认出现在左侧栏的「重启」
+面板。侧栏面板页和插件管理器的配置区都能当场切换显示位置（两边显示 / 仅侧栏 /
+仅设置）。
 
 它存在的原因是：客户端产物的插件改动只有宿主重启后才生效，而从终端做这件事意味着
 要重新找到那个终端。本包拥有自己的路由与重启逻辑，不依赖任何其他插件。
@@ -20,13 +21,21 @@
 
 ![设置页通用分区中的重启行](https://raw.githubusercontent.com/yizhixiaokong/dsh-simple-restart/HEAD/assets/01-settings-row.png)
 
-5 秒内第二次点击确认；提示行随后显示正在让位的宿主 pid 与 helper 的 pid。
+5 秒内第二次点击确认；随后宿主让位给 helper，由后者用同一套启动参数拉起继任进程。
 
 ![同一行进入确认态](https://raw.githubusercontent.com/yizhixiaokong/dsh-simple-restart/HEAD/assets/02-confirm.png)
 
+侧栏面板：显示当前宿主、重启按钮，以及「重启入口显示在」分段按钮。点击任意一段立即生效——没有保存按钮，也不需要刷新。
+
+![带显示位置控制的侧栏面板](https://raw.githubusercontent.com/yizhixiaokong/dsh-simple-restart/HEAD/assets/03-sidebar-panel.png)
+
+插件管理器里该插件的配置区也是同一个控件；即使侧栏入口被隐藏，也能在这里改回来。
+
+![插件管理器中的显示位置控制](https://raw.githubusercontent.com/yizhixiaokong/dsh-simple-restart/HEAD/assets/04-config-section.png)
+
 ## 它做什么
 
-1. 该行向本包自己的宿主路由请求重启（第二次点击确认；已武装状态 5 秒后过期）。
+1. 该行或侧栏面板向本包自己的宿主路由请求重启（第二次点击确认；已武装状态 5 秒后过期）。
 2. 宿主检查自身的安全规则，然后二选一决定这次重启怎么走。
 3. **unit 会在任意退出后重启自己**（`Restart=always`）：这次重启**就是**退出。宿主回
    `202`，等 `selfExitDelayMs`，然后给自己发信号，由 unit 拉起替代进程。全程没有分离
@@ -57,7 +66,7 @@
 
 | 要求 | 说明 |
 | --- | --- |
-| DSH，web profile | 路由由 `webServer` 提供；设置行是客户端侧的座位。 |
+| DSH 0.2.x，web profile | 本版本按 0.2 的插件惯例（类型化 `Config`、locale 元数据、`immediately`）；不再支持 DSH 0.1.5。路由由 `webServer` 提供；设置行、侧栏入口与面板都是客户端侧的座位。 |
 | 同源 loopback 调用方 | 路由拒绝其他一切来源（见下文）。 |
 | 未被 systemd 监管——或该 unit 会在任意退出后重启——或设置 `allowRestart: true` | systemd 默认的 `KillMode=control-group` 会把分离的 helper 连同 unit 一起杀掉，那样的重启之后什么都不会剩下。受监管时仍有两种可用形态：unit 带 `Restart=always`（重启即退出，且要求本进程是该 unit 的 `MainPID`、`RestartPreventExitStatus=` 未覆盖 `SIGTERM`），以及为「能承受 helper」的 unit（`KillMode=process`）显式设 `allowRestart: true`。 |
 | 不处于调试器下 | 附着在本进程上的调试器无法跟随一次不带 `exec` 的重启。 |
@@ -68,7 +77,7 @@
 
 ```sh
 dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart"
-# 钉版本：dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart#v0.1.2"
+# 钉版本：dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart#v0.2.0"
 ```
 
 从克隆安装（需要改代码时）：
@@ -100,11 +109,18 @@ dsh plugin --profile web remove dsh-simple-restart
 
 ## 使用
 
-设置 → **通用 / General** → *重启 dsh web*：
+设置 → **通用 / General** → *重启 dsh web*，或侧栏的 *重启* 入口：
 
+- 设置行是两步确认按钮；侧栏入口会打开一个面板，显示宿主 pid、端口与监管状态；
 - 第一次点击武装按钮（`确认重启？`），5 秒内第二次点击即执行；
 - 提示行随后显示正在让位的宿主 pid、helper 的 pid，以及诊断日志路径；
 - 替代进程开始监听后，页面会自行恢复连接。
+
+显示哪些入口由该行的 `placement` 配置决定（默认 `both`）。可以在插件管理器里改：
+插件详情页有「配置」区，行的「配置」页打开同一份表单，侧栏面板页里也有同样的分段按钮；
+也可以改下面的 YAML。在插件
+管理器里保存的值写入 `~/.dsh/simple-restart/settings.json`，优先于 YAML；每次选择
+立即生效，侧栏入口与设置行会即时重新注册，无需刷新页面。
 
 ## 配置
 
@@ -120,16 +136,23 @@ dsh plugin --profile web remove dsh-simple-restart
         # 拉起来」，从而走 self-exit 路径。
         allowRestart: true       # 显式强制走分离 helper 路径
         selfExitDelayMs: 1500
+        placement: both          # both | sidebar | settings
 ```
 
 | 键 | 类型 | 默认 | 含义 |
 | --- | --- | --- | --- |
 | `allowRestart` | `boolean` | 未设置——由宿主逐机判定 | `false` 直接拒绝重启；`true` 强制走分离 helper 路径。不设置时由宿主判定：无监管 → helper；检测到监管且 unit 的 `Restart=always`、本进程是其 `MainPID`、`RestartPreventExitStatus=` 未覆盖 `SIGTERM` → self-exit；其余受监管形态 → 拒绝。仅在确认该 unit 能承受分离 helper 时（`KillMode=process`）才设 `true`。 |
 | `selfExitDelayMs` | `number` | `1500` | `202` 回执与自我退出信号之间的毫秒数，让浏览器先收到回执。仅在 self-exit 路径上使用。 |
+| `placement` | `"both" \| "sidebar" \| "settings"` | `"both"` | 客户端挂载哪些入口。客户端启动时从宿主只读 info 路由读取；在插件管理器「配置」区保存的值优先于本键，并会立即重新注册各入口。 |
 
 ## HTTP 接口
 
-一条精确路由：`POST /dsh-simple-restart/api/restart`。在拉起任何进程之前即完成围栏校验：
+三条精确路由：只读的 `GET /dsh-simple-restart/api/info`、
+`GET`/`POST /dsh-simple-restart/api/config` 与
+`POST /dsh-simple-restart/api/restart`。info 路由向 loopback 调用方返回宿主
+pid、端口、监管状态与生效的 placement；config 路由读取同一组值，并把校验过的
+placement 覆盖写入 `~/.dsh/simple-restart/settings.json`（读取限 loopback，写入
+要求同源 loopback）；重启路由在拉起任何进程之前即完成围栏校验：
 
 | 检查 | 拒绝方式 |
 | --- | --- |
@@ -205,7 +228,7 @@ npm test          # node scripts/smoke.mjs
 
 ## 仓库说明
 
-版本 tag 与 `package.json` 保持一致——当前这棵树是 `v0.1.2`。
+版本 tag 与 `package.json` 保持一致——当前这棵树是 `v0.2.0`。
 
 `package.json`、`CHANGELOG.md`、徽章以及上文安装命令中的 `yizhixiaokong` 占位符代表本仓库
 将要推送到的 GitHub 账号，发布前请替换。本仓库的提交使用中性的
@@ -246,12 +269,13 @@ npm test          # node scripts/smoke.mjs
    name: yizhixiaokong/dsh-simple-restart
    category: dev
    description:
-     en: 'Adds a restart row to Settings → General that relaunches dsh web with the same invocation through a detached helper, refuses under a detected systemd supervisor unless allowRestart is true, and tests whether the listening port is free by connecting to it rather than binding it.'
-     zh: '在「设置 → 通用」增加一行重启按钮：用相同启动参数、经分离的 helper 重新拉起 dsh web；检测到 systemd 监管时默认拒绝（除非 allowRestart 为 true）；判断端口是否空闲用连接探测而非绑定。'
+     en: 'Adds a restart row to Settings → General and a sidebar panel that relaunch dsh web with the same invocation through a detached helper, with a placement config, a loopback-only info route, and a self-exit path for units that restart on any exit.'
+     zh: '在「设置 → 通用」增加一行重启按钮，并在侧栏增加「重启」入口与面板：用相同启动参数、经分离的 helper 重新拉起 dsh web；显示位置由 placement 配置控制；带只读的 loopback info 路由；对 Restart=always 的 unit 走 self-exit。'
    ```
 
 市场详情页的截图条读取与 `package.json` 并列的 `screenshots.json`；本仓库声明的是
-`assets/01-settings-row.png` 与 `assets/02-confirm.png`，按此顺序展示。
+`assets/01-settings-row.png`、`assets/02-confirm.png`、`assets/03-sidebar-panel.png`
+与 `assets/04-config-section.png`，按此顺序展示。
 
 ### 发布到 npm
 

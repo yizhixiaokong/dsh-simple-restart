@@ -8,8 +8,10 @@ English | [中文](README.zh.md)
 [![dsh-plugin](https://img.shields.io/badge/dsh--plugin-installable-2ea44f)](https://github.com/topics/dsh-plugin)
 
 A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin
-that adds one row to **Settings → General**: a button that restarts the running
-`dsh web` process with the same invocation it was started with.
+that puts a restart control where you look for it: a row in **Settings → General**,
+and — by default — a panel in the left sidebar. The panel and the Plugin Manager's
+configuration section both switch the placement (both / sidebar only / settings
+only) on the spot.
 
 It exists because a plugin change to a client bundle only takes effect after the
 host restarts, and doing that from a terminal means finding the terminal again.
@@ -22,15 +24,26 @@ The row in Settings → General.
 
 ![The restart row in Settings, General](https://raw.githubusercontent.com/yizhixiaokong/dsh-simple-restart/HEAD/assets/01-settings-row.png)
 
-A second click within 5s confirms; the hint line then reports the host pid
-stepping aside and the helper's pid.
+A second click within 5s confirms; the host then hands over to the helper,
+which starts the replacement with the same invocation.
 
 ![The same row armed as a confirmation](https://raw.githubusercontent.com/yizhixiaokong/dsh-simple-restart/HEAD/assets/02-confirm.png)
 
+The sidebar panel: the current host, the restart button, and the placement
+control. Switching a segment takes effect immediately — no save button, no
+reload.
+
+![The sidebar panel with its placement control](https://raw.githubusercontent.com/yizhixiaokong/dsh-simple-restart/HEAD/assets/03-sidebar-panel.png)
+
+The same control appears in the Plugin Manager's configuration section for the
+bundle, so the entry can be moved even while the sidebar row itself is hidden.
+
+![The placement control in the Plugin Manager](https://raw.githubusercontent.com/yizhixiaokong/dsh-simple-restart/HEAD/assets/04-config-section.png)
+
 ## What it does
 
-1. The row asks this package's own host route for a restart (a second click
-   confirms; the armed state expires after 5s).
+1. The row or the sidebar panel asks this package's own host route for a
+   restart (a second click confirms; the armed state expires after 5s).
 2. The host checks its own safety rules, and picks one of two ways to restart.
 3. **A unit that restarts on any exit** (`Restart=always`): the restart *is* the
    exit. The host answers `202`, waits `selfExitDelayMs`, and signals itself;
@@ -66,7 +79,7 @@ would itself hold the port at the exact moment the replacement needs it.
 
 | Requirement | Notes |
 | --- | --- |
-| DSH, web profile | The route is served by `webServer`; the settings row is a client-half slot. |
+| DSH 0.2.x, web profile | This release targets the 0.2 plugin conventions (typed `Config`, locale metadata, `immediately`); DSH 0.1.5 is no longer supported. The routes are served by `webServer`; the settings row, sidebar entry and panel are client-half slots. |
 | Same-origin loopback caller | The route refuses anything else (see below). |
 | Not supervised by systemd — or the unit restarts on any exit — or `allowRestart: true` | Under systemd's default `KillMode=control-group` a detached helper dies with the unit, so a restart there would leave nothing running. Two supervised shapes still work: a unit with `Restart=always`, where the restart becomes the exit itself (only when this process is the unit's `MainPID` and `RestartPreventExitStatus=` does not cover `SIGTERM`), and an explicit `allowRestart: true` for a unit configured to survive the helper (`KillMode=process`). |
 | Not under a debugger | A debugger attached to this process cannot follow it across an `exec`-less restart. |
@@ -77,7 +90,7 @@ Straight from GitHub — nothing to clone (pin a tag if you want a fixed release
 
 ```sh
 dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart"
-# pinned: dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart#v0.1.2"
+# pinned: dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart#v0.2.0"
 ```
 
 From a clone, when you want to edit the code:
@@ -112,12 +125,23 @@ dsh plugin --profile web remove dsh-simple-restart
 
 ## Usage
 
-Settings → **通用 / General** → *重启 dsh web*:
+Settings → **通用 / General** → *重启 dsh web*, or the sidebar's *重启* entry:
 
+- the settings row is a two-step button; the sidebar entry opens a panel with the
+  host's pid, port and supervisor;
 - first click arms the button (`确认重启？`), a second click within 5s performs it;
 - the hint line then shows the host pid that is stepping aside and the helper's
   pid, plus the diagnostics path;
 - the page reconnects on its own once the replacement is listening.
+
+Which surfaces exist is the row's `placement` config (default `both`). Edit it
+in the Plugin Manager — the plugin's detail page has a *Configuration* section,
+the row's *Configure* page opens the same form, and the sidebar panel page
+carries the same segmented control — or in the YAML below.
+Values picked in the Plugin Manager are stored in
+`~/.dsh/simple-restart/settings.json` and take precedence over the YAML. Each
+pick applies at once: the sidebar row and the settings row re-register without
+a page reload.
 
 ## Configuration
 
@@ -133,17 +157,24 @@ The row's config is passed to the host `apply`:
         # the unit starts it again on any exit and uses the self-exit path.
         allowRestart: true       # force the detached-helper path anyway
         selfExitDelayMs: 1500
+        placement: both          # both | sidebar | settings
 ```
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `allowRestart` | `boolean` | unset — decided per host | `false` refuses a restart outright; `true` forces the detached-helper path. Left unset, the host decides: no supervisor → helper; a detected supervisor whose unit has `Restart=always`, runs this process as its `MainPID`, and does not prevent a `SIGTERM` exit → self-exit; any other supervised shape → refuse. Only set `true` where the unit is known to survive a detached helper (`KillMode=process`). |
 | `selfExitDelayMs` | `number` | `1500` | Milliseconds between the `202` answer and the self-exit signal, so the browser receives the receipt before the socket goes away. Used only on the self-exit path. |
+| `placement` | `"both" \| "sidebar" \| "settings"` | `"both"` | Which client surfaces the plugin mounts. The client reads it from the host's read-only info route at startup; a value saved in the Plugin Manager's Configuration section overrides this key and re-registers the surfaces immediately. |
 
 ## HTTP API
 
-One exact route, `POST /dsh-simple-restart/api/restart`. It is fenced before anything is
-spawned:
+Three exact routes: the read-only `GET /dsh-simple-restart/api/info`,
+`GET`/`POST /dsh-simple-restart/api/config`, and
+`POST /dsh-simple-restart/api/restart`. The info route answers loopback callers
+with the host pid, port, supervisor and the effective placement; the config
+route reads the same values and writes a validated placement override to
+`~/.dsh/simple-restart/settings.json` (loopback for reads, same-origin loopback
+for writes); the restart route is fenced before anything is spawned:
 
 | Check | Refusal |
 | --- | --- |
@@ -176,6 +207,10 @@ spawned:
   "logErr": "/tmp/dsh-simple-restart-2026-09-15T10-00-00.err.log"
 }
 ```
+
+`GET /dsh-simple-restart/api/info` answers
+`{ ok, version, pid, port, supervisor, allowRestart, placement, selfExitDelayMs }`
+and refuses non-loopback callers with `403`.
 
 Failures answer `{"ok":false,"error":"…"}` with the status from the table above.
 
@@ -229,7 +264,7 @@ supervised host gets, and the shapes that are still refused.
 
 ## Repository notes
 
-Versions are tagged to match `package.json` — this tree is `v0.1.2`.
+Versions are tagged to match `package.json` — this tree is `v0.2.0`.
 
 The `yizhixiaokong` placeholder in `package.json`, `CHANGELOG.md`, the badges and the
 install commands above stands for the GitHub account this repository is pushed
@@ -278,13 +313,14 @@ Owner steps:
    name: yizhixiaokong/dsh-simple-restart
    category: dev
    description:
-     en: 'Adds a restart row to Settings → General that relaunches dsh web with the same invocation through a detached helper, refuses under a detected systemd supervisor unless allowRestart is true, and tests whether the listening port is free by connecting to it rather than binding it.'
-     zh: '在「设置 → 通用」增加一行重启按钮：用相同启动参数、经分离的 helper 重新拉起 dsh web；检测到 systemd 监管时默认拒绝（除非 allowRestart 为 true）；判断端口是否空闲用连接探测而非绑定。'
+     en: 'Adds a restart row to Settings → General and a sidebar panel that relaunch dsh web with the same invocation through a detached helper, with a placement config, a loopback-only info route, and a self-exit path for units that restart on any exit.'
+     zh: '在「设置 → 通用」增加一行重启按钮，并在侧栏增加「重启」入口与面板：用相同启动参数、经分离的 helper 重新拉起 dsh web；显示位置由 placement 配置控制；带只读的 loopback info 路由；对 Restart=always 的 unit 走 self-exit。'
    ```
 
 The storefront reads a `screenshots.json` next to `package.json` for its
-screenshot strip; this repository declares `assets/01-settings-row.png` and
-`assets/02-confirm.png`, in that order.
+screenshot strip; this repository declares `assets/01-settings-row.png`,
+`assets/02-confirm.png`, `assets/03-sidebar-panel.png`, and
+`assets/04-config-section.png`, in that order.
 
 ### Publishing to npm
 
