@@ -291,8 +291,9 @@ The plugin list at
 is generated from one YAML file per plugin, and its CI checks a submission's
 shape against this repository. The mechanical part is already satisfied here:
 `dsh.bundle` is declared in `package.json` beside `cordis.patch.yml`, the
-official `@deepseek-ai/*` packages are declared as `peerDependencies`, there are
-no dependencies to install and no build step.
+official `@deepseek-ai/*` packages are declared as `peerDependencies`; the only
+runtime dependency is `@deepseek-ai/schemastery` (for the host `Config` schema),
+and there is no build step.
 
 Mind what this plugin shares with entries already on that list: several of them
 restart `dsh web` from inside the GUI. This one adds two things they do not

@@ -249,8 +249,8 @@ npm test          # node scripts/smoke.mjs
 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)
 的插件列表由「一个插件一个 YAML 文件」生成，其 CI 会拿本仓库核对提交的形式。机械
 层面的要求本仓库已经满足：`package.json` 中与 `cordis.patch.yml` 并列声明了
-`dsh.bundle`；官方的 `@deepseek-ai/*` 包按规范声明为 `peerDependencies`；没有任何
-需要安装的依赖，也没有构建步骤。
+`dsh.bundle`；官方的 `@deepseek-ai/*` 包按规范声明为 `peerDependencies`；唯一的运行
+依赖是 `@deepseek-ai/schemastery`（用于宿主的 `Config` schema），没有构建步骤。
 
 请注意本插件与该列表上已有条目重合的部分：其中数条都是在 GUI 内重启 `dsh web`。本
 插件补充了两点它们未声明的能力——检测到 systemd 监管时拒绝重启（systemd 默认的

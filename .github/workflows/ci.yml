@@ -1,8 +1,9 @@
 name: CI
 
-# The package has no runtime dependencies and ships its own hand-written client
-# bundle, so there is nothing to install and nothing to build: CI is the offline
-# smoke test, on every supported Node line.
+# The package ships its own hand-written client bundle; the only runtime
+# dependency is @deepseek-ai/schemastery, which the smoke test imports for the
+# host Config schema. Install it, then run the offline smoke test on every
+# supported Node line.
 on:
   push:
     branches: [main]
@@ -22,4 +23,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - run: npm install --no-audit --no-fund
       - run: npm test

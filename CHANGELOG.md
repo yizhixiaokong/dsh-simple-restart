@@ -10,9 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A sidebar panel entry (id `dsh-simple-restart`) that opens a full restart
   panel with the host pid, port and supervisor, plus the same two-step restart.
-- `placement` (`both` | `sidebar` | `settings`) and `sidebarOrder` config keys,
-  read by the client from a new read-only `GET /dsh-simple-restart/api/info`
-  route.
+- A `placement` config key (`both` | `sidebar` | `settings`), read by the
+  client from a new read-only `GET /dsh-simple-restart/api/info` route.
 - Typed `Config` export (schemastery) so the host loader validates the row's
   config on activation.
 - Plugin-manager metadata: `locale/en.json` + `locale/zh.json` (`meta.title`,
@@ -36,6 +35,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Client text is localized through `ctx.locale` (English and Chinese) instead of
   hard-coded strings.
 - The client half now injects `slots`, `locale` and `timer`.
+- The `cordis` peer range is `>=4.0.4 <5` so a plain `npm install` resolves one
+  cordis version; CI installs the runtime dependency before the smoke test.
 
 ### Removed
 
