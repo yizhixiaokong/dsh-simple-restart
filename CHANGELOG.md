@@ -4,6 +4,28 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] — 2026-12-15
+
+### Changed
+
+- `engines.dsh` is now `>=0.2.0-rc.1 <0.4.0`, and the three `@deepseek-ai/dsh*`
+  peers carry the same window. The `dsh.compatibility` block is gone — no DSH
+  release reads it, so it only ever misled the plugin market's check.
+- `@deepseek-ai/schemastery` `~3.19.0` → `~3.20.0`, matching the schemastery
+  the 0.3 runtime ships; the smoke suite and a real boot both validate the
+  config schema on it.
+- Both halves are wrapped: an incompatible runtime leaves the row inert with
+  one warning instead of recording an activation failure.
+- Re-registering the seats no longer drops every surface when one seat throws;
+  the failure is warned and the remaining surfaces stay mounted.
+
+### Verified
+
+- Booted from published packages against a web profile that links this
+  checkout: 0.2.0-rc.1, 0.2.1-rc.5, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.1 and
+  0.3.0-rc.2 — the route answers and the client bundle is in the boot graph on
+  each. 0.1.7-rc.2 skips the bundle during boot and starts normally.
+
 ## [0.2.0] — 2026-11-23
 
 ### Added

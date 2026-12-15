@@ -198,16 +198,18 @@ await check('the configuration seat targets this bundle row', () => {
 
 await check('the manifest declares the host requirement where the market reads it', () => {
 	const manifest = JSON.parse(read('package.json'))
-	const floor = '>=0.2.0-rc.1 <0.3.0'
+	const range = '>=0.2.0-rc.1 <0.4.0'
 	// The plugin market derives its compatibility line from the published
 	// manifest — engines.dsh first, then any @deepseek-ai/dsh* peer. Dropping
-	// either silently reverts the market to "undeclared".
-	assert.equal(manifest.engines?.dsh, floor, 'engines.dsh must state the host floor')
+	// either silently reverts the market to "undeclared". The range must carry
+	// both bounds: `includePrerelease` matching makes an open upper bound admit
+	// 0.3.0-rc runtimes but NOT 0.3.0 final, which would strand the plugin.
+	assert.equal(manifest.engines?.dsh, range, 'engines.dsh must state the supported range')
 	for (const name of ['@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-host-webserver']) {
-		assert.equal(manifest.peerDependencies?.[name], floor, name + ' must state the same floor')
+		assert.equal(manifest.peerDependencies?.[name], range, name + ' must state the same range')
 	}
-	assert.equal(manifest.dependencies?.['@deepseek-ai/schemastery'], '~3.19.0', 'the Config schema needs schemastery at runtime')
-	assert.equal(manifest.dsh?.compatibility?.dsh, floor, 'dsh.compatibility.dsh must agree')
+	assert.equal(manifest.dependencies?.['@deepseek-ai/schemastery'], '~3.20.0', 'the Config schema needs schemastery at runtime')
+	assert.equal(manifest.dsh?.compatibility, undefined, 'dsh.compatibility is not read by any dsh release')
 })
 
 await check('the manifest exports the metadata files the plugin manager reads', () => {
