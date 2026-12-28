@@ -123,7 +123,7 @@ await check('client bundle applies and fills its seats', async () => {
 		return reactStub()
 	})
 	assert.equal(plugin.name, 'dsh-simple-restart', 'unexpected plugin name: ' + String(plugin.name))
-	assert.deepEqual(plugin.inject, ['slots', 'locale', 'timer'], 'the client half must inject the slot, locale and timer services')
+	assert.deepEqual(plugin.inject, ['slots', 'locale', 'std:timer'], 'the client half must inject the slot, locale and timer services')
 
 	const seats = []
 	const sheets = []
@@ -153,7 +153,7 @@ await check('client bundle applies and fills its seats', async () => {
 		get(name) {
 			if (name === 'slots') return slots
 			if (name === 'locale') return locale
-			if (name === 'timer') return undefined
+			if (name === 'std:timer') return undefined
 			return undefined
 		},
 		effect(body) {
@@ -198,17 +198,17 @@ await check('the configuration seat targets this bundle row', () => {
 
 await check('the manifest declares the host requirement where the market reads it', () => {
 	const manifest = JSON.parse(read('package.json'))
-	const range = '>=0.2.0-rc.1 <0.4.0'
+	const range = '>=0.4.0-rc.1 <0.5.0'
 	// The plugin market derives its compatibility line from the published
 	// manifest — engines.dsh first, then any @deepseek-ai/dsh* peer. Dropping
 	// either silently reverts the market to "undeclared". The range must carry
 	// both bounds: `includePrerelease` matching makes an open upper bound admit
-	// 0.3.0-rc runtimes but NOT 0.3.0 final, which would strand the plugin.
+	// 0.4.0-rc runtimes but NOT 0.4.0 final, which would strand the plugin.
 	assert.equal(manifest.engines?.dsh, range, 'engines.dsh must state the supported range')
 	for (const name of ['@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-host-webserver']) {
 		assert.equal(manifest.peerDependencies?.[name], range, name + ' must state the same range')
 	}
-	assert.equal(manifest.dependencies?.['@deepseek-ai/schemastery'], '~3.20.0', 'the Config schema needs schemastery at runtime')
+	assert.equal(manifest.dependencies?.['@deepseek-ai/schemastery'], '~3.21.0', 'the Config schema needs schemastery at runtime')
 	assert.equal(manifest.dsh?.compatibility, undefined, 'dsh.compatibility is not read by any dsh release')
 })
 

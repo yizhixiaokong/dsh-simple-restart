@@ -4,6 +4,24 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] — 2026-12-28
+
+### Changed
+
+- Support window moved to DSH 0.4: `engines.dsh` is now
+  `>=0.4.0-rc.1 <0.5.0`, with the same range on the
+  `@deepseek-ai/dsh-client-locale`, `@deepseek-ai/dsh-client-ui-settings` and
+  `@deepseek-ai/dsh-host-webserver` peers (cordis peer `>=4.3.0 <5`).
+- `@deepseek-ai/schemastery` `~3.20.0` → `~3.21.0`, matching the schemastery
+  the 0.4 runtime ships.
+- The client injects the renamed timer service: `timer` → `std:timer`.
+
+### Verified
+
+- Booted from the published package against a web profile that links this
+  checkout: 0.4.0-rc.1 — the route answers and the client bundle is in the boot
+  graph. 0.3.0-rc.5 skips the bundle during boot and starts normally.
+
 ## [0.2.1] — 2026-12-15
 
 ### Changed

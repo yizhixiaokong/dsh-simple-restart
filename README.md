@@ -79,7 +79,7 @@ would itself hold the port at the exact moment the replacement needs it.
 
 | Requirement | Notes |
 | --- | --- |
-| DSH 0.2.0-rc.1 – 0.3.x, web profile | Declared as `engines.dsh` `>=0.2.0-rc.1 <0.4.0` plus same-range peers on `@deepseek-ai/dsh-client-locale`, `@deepseek-ai/dsh-client-ui-settings` and `@deepseek-ai/dsh-host-webserver`. The routes are served by `webServer`; the settings row, sidebar entry and panel are client-half slots. See [DSH versions](#dsh-versions). |
+| DSH 0.4.0-rc.1 – 0.4.x, web profile | Declared as `engines.dsh` `>=0.4.0-rc.1 <0.5.0` plus same-range peers on `@deepseek-ai/dsh-client-locale`, `@deepseek-ai/dsh-client-ui-settings` and `@deepseek-ai/dsh-host-webserver`. The routes are served by `webServer`; the settings row, sidebar entry and panel are client-half slots. See [DSH versions](#dsh-versions). |
 | Same-origin loopback caller | The route refuses anything else (see below). |
 | Not supervised by systemd — or the unit restarts on any exit — or `allowRestart: true` | Under systemd's default `KillMode=control-group` a detached helper dies with the unit, so a restart there would leave nothing running. Two supervised shapes still work: a unit with `Restart=always`, where the restart becomes the exit itself (only when this process is the unit's `MainPID` and `RestartPreventExitStatus=` does not cover `SIGTERM`), and an explicit `allowRestart: true` for a unit configured to survive the helper (`KillMode=process`). |
 | Not under a debugger | A debugger attached to this process cannot follow it across an `exec`-less restart. |
@@ -93,15 +93,14 @@ composed into the boot graph and served from `/plugins/…`.
 
 | DSH | Host half | Client half |
 | --- | --- | --- |
-| 0.3.0-rc.2 (current) | mounted | in the graph |
-| 0.3.0-rc.1 | mounted | in the graph |
-| 0.2.3-alpha.4 | mounted | in the graph |
-| 0.2.2-rc.5 | mounted | in the graph |
-| 0.2.1-rc.5 | mounted | in the graph |
-| 0.2.0-rc.1 | mounted | in the graph |
-| 0.1.7-rc.2 | not loaded | absent |
+| 0.4.0-rc.1 (current) | mounted | in the graph |
+| 0.3.0-rc.5 | not loaded | absent |
 
-Below the floor nothing breaks: 0.1.7-rc.2 reads the declared peer ranges,
+0.4 renamed the client timer service from `timer` to `std:timer` and removed
+`Workspace.path` (this plugin does not read the workspace directory).
+`0.4.0-rc.1` is the oldest release this tree was run against.
+
+Below the floor nothing breaks: 0.3.0-rc.5 reads the declared peer ranges,
 skips this bundle during boot with one `dsh: skipping profile bundle …`
 warning, and starts normally (measured).
 
@@ -111,7 +110,7 @@ Straight from GitHub — nothing to clone (pin a tag if you want a fixed release
 
 ```sh
 dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart"
-# pinned: dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart#v0.2.1"
+# pinned: dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart#v0.2.2"
 ```
 
 From a clone, when you want to edit the code:
@@ -285,7 +284,7 @@ supervised host gets, and the shapes that are still refused.
 
 ## Repository notes
 
-Versions are tagged to match `package.json` — this tree is `v0.2.1`.
+Versions are tagged to match `package.json` — this tree is `v0.2.2`.
 
 The `yizhixiaokong` placeholder in `package.json`, `CHANGELOG.md`, the badges and the
 install commands above stands for the GitHub account this repository is pushed

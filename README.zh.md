@@ -66,7 +66,7 @@
 
 | 要求 | 说明 |
 | --- | --- |
-| DSH 0.2.0-rc.1 – 0.3.x，web profile | 以 `engines.dsh` `>=0.2.0-rc.1 <0.4.0` 声明，并对 `@deepseek-ai/dsh-client-locale`、`@deepseek-ai/dsh-client-ui-settings`、`@deepseek-ai/dsh-host-webserver` 声明同区间的 peer。路由由 `webServer` 提供；设置行、侧栏入口与面板都是客户端侧的座位。见 [DSH 版本](#dsh-版本)。 |
+| DSH 0.4.0-rc.1 – 0.4.x，web profile | 以 `engines.dsh` `>=0.4.0-rc.1 <0.5.0` 声明，并对 `@deepseek-ai/dsh-client-locale`、`@deepseek-ai/dsh-client-ui-settings`、`@deepseek-ai/dsh-host-webserver` 声明同区间的 peer。路由由 `webServer` 提供；设置行、侧栏入口与面板都是客户端侧的座位。见 [DSH 版本](#dsh-版本)。 |
 | 同源 loopback 调用方 | 路由拒绝其他一切来源（见下文）。 |
 | 未被 systemd 监管——或该 unit 会在任意退出后重启——或设置 `allowRestart: true` | systemd 默认的 `KillMode=control-group` 会把分离的 helper 连同 unit 一起杀掉，那样的重启之后什么都不会剩下。受监管时仍有两种可用形态：unit 带 `Restart=always`（重启即退出，且要求本进程是该 unit 的 `MainPID`、`RestartPreventExitStatus=` 未覆盖 `SIGTERM`），以及为「能承受 helper」的 unit（`KillMode=process`）显式设 `allowRestart: true`。 |
 | 不处于调试器下 | 附着在本进程上的调试器无法跟随一次不带 `exec` 的重启。 |
@@ -79,15 +79,13 @@
 
 | DSH | 宿主半边 | 客户端半边 |
 | --- | --- | --- |
-| 0.3.0-rc.2（当前） | 已挂载 | 在图内 |
-| 0.3.0-rc.1 | 已挂载 | 在图内 |
-| 0.2.3-alpha.4 | 已挂载 | 在图内 |
-| 0.2.2-rc.5 | 已挂载 | 在图内 |
-| 0.2.1-rc.5 | 已挂载 | 在图内 |
-| 0.2.0-rc.1 | 已挂载 | 在图内 |
-| 0.1.7-rc.2 | 未加载 | 不在图内 |
+| 0.4.0-rc.1（当前） | 已挂载 | 在图内 |
+| 0.3.0-rc.5 | 未加载 | 不在图内 |
 
-低于下限也不会坏：0.1.7-rc.2 读到声明的 peer 区间后，在启动时用一行
+0.4 把客户端计时器服务从 `timer` 改名为 `std:timer`，并移除了 `Workspace.path`
+（本插件不读工作区目录）。`0.4.0-rc.1` 是本仓库实测过的最老版本。
+
+低于下限也不会坏：0.3.0-rc.5 读到声明的 peer 区间后，在启动时用一行
 `dsh: skipping profile bundle …` 跳过本 bundle，然后正常启动（已实测）。
 
 ## 安装
@@ -96,7 +94,7 @@
 
 ```sh
 dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart"
-# 钉版本：dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart#v0.2.1"
+# 钉版本：dsh plugin --profile web add "github:yizhixiaokong/dsh-simple-restart#v0.2.2"
 ```
 
 从克隆安装（需要改代码时）：
@@ -247,7 +245,7 @@ npm test          # node scripts/smoke.mjs
 
 ## 仓库说明
 
-版本 tag 与 `package.json` 保持一致——当前这棵树是 `v0.2.1`。
+版本 tag 与 `package.json` 保持一致——当前这棵树是 `v0.2.2`。
 
 `package.json`、`CHANGELOG.md`、徽章以及上文安装命令中的 `yizhixiaokong` 占位符代表本仓库
 将要推送到的 GitHub 账号，发布前请替换。本仓库的提交使用中性的
