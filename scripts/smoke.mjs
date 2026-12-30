@@ -459,6 +459,137 @@ await check('allowRestart: false still refuses everywhere', () => {
 	)
 })
 
+/* ------------------------------------------------------------------ *
+ * 5. Trusted-proxy relaxation (allowTrustedProxy / DSH_RESTART_TRUST_PROXY).
+ *
+ * Behind a reverse proxy every request carries a forwarding header, which the
+ * strict guard rejects — so the restart button 403s in every proxied
+ * deployment. The opt-in flag relaxes the two transport checks (loopback peer
+ * and no-forwarding-header) but never the Origin === Host check, so a cross-
+ * site page still cannot restart the host. These checks pin both halves: the
+ * relaxation works, and the CSRF fence survives it. The restart route is
+ * driven with allowRestart:false so a passed guard lands in a refused plan
+ * and no restart is ever scheduled.
+ * ------------------------------------------------------------------ */
+
+/** A request stand-in carrying only the headers and peer the guards read. */
+function guardReq({ method = 'POST', remote = '127.0.0.1', host, origin, forwarded } = {}) {
+	const headers = {}
+	if (host !== undefined) headers.host = host
+	if (origin !== undefined) headers.origin = origin
+	if (forwarded !== undefined) Object.assign(headers, forwarded)
+	return { method, socket: { remoteAddress: remote }, headers }
+}
+
+/** A response stand-in that records the status and body the handler sends. */
+function guardRes() {
+	const sent = { status: null, body: null }
+	return {
+		sent,
+		writeHead(status) {
+			sent.status = status
+			return this
+		},
+		end(chunk) {
+			if (chunk !== undefined) sent.body = String(chunk)
+			return this
+		},
+	}
+}
+
+/** Apply the host half with one plugin config; return its handlers keyed by path. */
+function handlersFor(config) {
+	const registered = []
+	host.apply({
+		webServer: {
+			register(route) {
+				registered.push(route)
+				return () => {}
+			},
+		},
+		get: () => undefined,
+		effect(body) {
+			body()
+			return () => {}
+		},
+	}, config)
+	const handlers = new Map()
+	for (const route of registered) handlers.set(route.path, route.handler)
+	return handlers
+}
+
+const RESTART_PATH = '/dsh-simple-restart/api/restart'
+const INFO_PATH = '/dsh-simple-restart/api/info'
+
+/** A proxy-shaped request: same-container proxy (loopback peer), an edge
+ * forwarding header, and — for the state-changing routes — a same-origin pair. */
+function proxyShapedRequest(method = 'POST') {
+	return guardReq({
+		method,
+		host: 'dsh.example.com',
+		origin: method === 'GET' ? undefined : 'https://dsh.example.com',
+		forwarded: { 'x-forwarded-for': '203.0.113.10' },
+	})
+}
+
+await check('the strict guard still rejects a proxied restart by default', () => {
+	const res = guardRes()
+	handlersFor({ allowRestart: false }).get(RESTART_PATH)(proxyShapedRequest(), res)
+	assert.equal(res.sent.status, 403)
+	assert.match(JSON.parse(res.sent.body).error, /restart is limited to same-origin loopback requests/)
+})
+
+await check('allowTrustedProxy lets a proxied restart through to the plan', () => {
+	const res = guardRes()
+	handlersFor({ allowRestart: false, allowTrustedProxy: true }).get(RESTART_PATH)(proxyShapedRequest(), res)
+	// The guard passed: the 403 now comes from restartPlan (allowRestart:false),
+	// which proves trustedRequest accepted the proxied request without restarting.
+	assert.equal(res.sent.status, 403)
+	const error = JSON.parse(res.sent.body).error
+	assert.match(error, /allowRestart is false/)
+	assert.doesNotMatch(error, /restart is limited/)
+})
+
+await check('DSH_RESTART_TRUST_PROXY enables the relaxation from the environment', () => {
+	const previous = process.env.DSH_RESTART_TRUST_PROXY
+	process.env.DSH_RESTART_TRUST_PROXY = '1'
+	try {
+		const res = guardRes()
+		handlersFor({ allowRestart: false }).get(RESTART_PATH)(proxyShapedRequest(), res)
+		const error = JSON.parse(res.sent.body).error
+		assert.match(error, /allowRestart is false/)
+		assert.doesNotMatch(error, /restart is limited/)
+	} finally {
+		if (previous === undefined) delete process.env.DSH_RESTART_TRUST_PROXY
+		else process.env.DSH_RESTART_TRUST_PROXY = previous
+	}
+})
+
+await check('the Origin fence survives the relaxation: a cross-site Origin is still refused', () => {
+	const res = guardRes()
+	handlersFor({ allowRestart: false, allowTrustedProxy: true }).get(RESTART_PATH)(guardReq({
+		host: 'dsh.example.com',
+		origin: 'https://evil.example',
+		forwarded: { 'x-forwarded-for': '203.0.113.10' },
+	}), res)
+	assert.equal(res.sent.status, 403)
+	assert.match(JSON.parse(res.sent.body).error, /restart is limited to same-origin loopback requests/)
+})
+
+await check('the strict guard still rejects a proxied info read by default', () => {
+	const res = guardRes()
+	handlersFor({}).get(INFO_PATH)(proxyShapedRequest('GET'), res)
+	assert.equal(res.sent.status, 403)
+	assert.match(JSON.parse(res.sent.body).error, /host information is limited to loopback requests/)
+})
+
+await check('allowTrustedProxy lets a proxied info read through', () => {
+	const res = guardRes()
+	handlersFor({ allowTrustedProxy: true }).get(INFO_PATH)(proxyShapedRequest('GET'), res)
+	assert.equal(res.sent.status, 200)
+	assert.equal(JSON.parse(res.sent.body).ok, true)
+})
+
 if (failures.length > 0) {
 	console.error('\n' + failures.length + ' check(s) failed')
 	process.exit(1)
